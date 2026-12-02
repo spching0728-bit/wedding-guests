@@ -45,7 +45,7 @@ input,select,textarea{width:100%;font:inherit;font-size:17px;padding:11px 12px;b
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.seg button{min-height:48px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;font:inherit;font-size:16px}
+.seg.two{grid-template-columns:repeat(2,minmax(0,1fr))}.seg button{min-height:48px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;font:inherit;font-size:16px}
 .seg button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:var(--onred);font-weight:700}
 .step{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
 .step button{width:48px;height:48px;border:0;background:var(--red2);color:var(--red);font-size:24px;font-weight:700;flex:none}
@@ -89,13 +89,14 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;c
       <div><div class="n" id="sPeople">0</div><div class="l">確定出席人數</div></div>
       <div><div class="n" id="sTables">0</div><div class="l">預估桌數</div></div>
     </div>
+    <div class="l" style="margin-top:10px;position:relative">已登記 <b id="sCount">0 組</b></div>
     <div class="chips">
-      <div class="chip">已登記<b id="sCount">0 組</b></div>
       <div class="chip">還不確定<b id="sMaybe">0 人</b></div>
+      <div class="chip">不克出席<b id="sNo">0 人</b></div>
       <div class="chip">素食<b id="sVeg">0 人</b></div>
       <div class="chip">小孩<b id="sKid">0 人</b></div>
-      <div class="chip">禮金合計<b id="sGift">$0</b></div>
-      <div class="chip">不克出席<b id="sNo">0 人</b></div>
+      <div class="chip">兒童座椅<b id="sSeat">0 張</b></div>
+      <div class="chip">停車位<b id="sPark">0 組</b></div>
       <div class="chip ck">中式喜餅<b id="sCn">0 盒</b></div>
       <div class="chip ck">西式喜餅<b id="sWn">0 盒</b></div>
     </div>
@@ -119,14 +120,19 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;c
     </div>
     <div class="row">
       <div><label for="veg">其中吃素</label><div class="step"><button type="button" data-s="veg" data-d="-1" aria-label="減少">−</button><input id="veg" type="number" inputmode="numeric" min="0" value="0"><button type="button" data-s="veg" data-d="1" aria-label="增加">+</button></div></div>
-      <div><label for="gift">禮金（可空白）</label><input id="gift" type="number" inputmode="numeric" min="0" placeholder="0"></div>
+      <div><label for="seat">兒童座椅（張）</label><div class="step"><button type="button" data-s="seat" data-d="-1" aria-label="減少">−</button><input id="seat" type="number" inputmode="numeric" min="0" value="0"><button type="button" data-s="seat" data-d="1" aria-label="增加">+</button></div></div>
+    </div>
+    <label>需要停車位嗎</label>
+    <div class="seg two" id="park">
+      <button type="button" data-v="0" aria-pressed="true">不需要</button>
+      <button type="button" data-v="1" aria-pressed="false">需要</button>
     </div>
     <div class="row">
       <div><label for="cn">中式喜餅（盒）</label><div class="step"><button type="button" data-s="cn" data-d="-1" aria-label="減少">−</button><input id="cn" type="number" inputmode="numeric" min="0" value="0"><button type="button" data-s="cn" data-d="1" aria-label="增加">+</button></div></div>
       <div><label for="wn">西式喜餅（盒）</label><div class="step"><button type="button" data-s="wn" data-d="-1" aria-label="減少">−</button><input id="wn" type="number" inputmode="numeric" min="0" value="0"><button type="button" data-s="wn" data-d="1" aria-label="增加">+</button></div></div>
     </div>
     <label for="memo">備註（可空白）</label>
-    <input id="memo" placeholder="例如：要坐靠近舞台、需要兒童椅">
+    <input id="memo" placeholder="例如：要坐靠近舞台、行動不便">
     <button class="btn w" type="submit" id="submitBtn">登記</button>
     <button class="btn ghost w" type="button" id="cancelEdit" hidden>取消修改</button>
   </form>
@@ -204,7 +210,8 @@ function render(){
   $('sNo').textContent = sum(no,'num') + ' 人';
   $('sVeg').textContent = sum(yes,'veg') + ' 人';
   $('sKid').textContent = sum(yes,'kid') + ' 人';
-  $('sGift').textContent = money(sum(G,'gift'));
+  $('sSeat').textContent = sum(yes,'seat') + ' 張';
+  $('sPark').textContent = G.filter(g=>g.park && g.status!=='不來').length + ' 組';
   $('sCn').textContent = sum(G,'cn') + ' 盒';
   $('sWn').textContent = sum(G,'wn') + ' 盒';
 
@@ -219,11 +226,14 @@ function render(){
 
   const q = $('q').value.trim(), fs = $('fs').value;
   const L = G.filter(g=>(!fs||CLS[g.status]===fs)&&(!q||(g.name+g.memo+g.cat).includes(q))).reverse();
-  $('list').innerHTML = L.length ? L.map(g=>`<div class="g"><div class="nm">${esc(g.name)}</div><div class="acts"><button type="button" data-e="${esc(g.id)}">修改</button><button type="button" data-d="${esc(g.id)}">刪除</button></div><div class="meta"><span class="tag ${CLS[g.status]||''}">${esc(g.status)}</span>${esc(g.cat)}・${num(g.num)} 人${num(g.kid)?`（小孩 ${num(g.kid)}）`:''}${num(g.veg)?`・素 ${num(g.veg)}`:''}${num(g.gift)?`・${money(num(g.gift))}`:''}${num(g.cn)||num(g.wn)?`<br>喜餅：${num(g.cn)?`中式 ${num(g.cn)} 盒`:''}${num(g.cn)&&num(g.wn)?'、':''}${num(g.wn)?`西式 ${num(g.wn)} 盒`:''}`:''}${g.memo?`<br>${esc(g.memo)}`:''}</div></div>`).join('') : `<div class="empty">${!loaded?'載入中…':G.length?'沒有符合的賓客':'還沒有人，從上面開始登記吧'}</div>`;
+  $('list').innerHTML = L.length ? L.map(g=>`<div class="g"><div class="nm">${esc(g.name)}</div><div class="acts"><button type="button" data-e="${esc(g.id)}">修改</button><button type="button" data-d="${esc(g.id)}">刪除</button></div><div class="meta"><span class="tag ${CLS[g.status]||''}">${esc(g.status)}</span>${esc(g.cat)}・${num(g.num)} 人${num(g.kid)?`（小孩 ${num(g.kid)}）`:''}${num(g.veg)?`・素 ${num(g.veg)}`:''}${num(g.seat)?`・兒童座椅 ${num(g.seat)}`:''}${g.park?'・需停車位':''}${num(g.cn)||num(g.wn)?`<br>喜餅：${num(g.cn)?`中式 ${num(g.cn)} 盒`:''}${num(g.cn)&&num(g.wn)?'、':''}${num(g.wn)?`西式 ${num(g.wn)} 盒`:''}`:''}${g.memo?`<br>${esc(g.memo)}`:''}</div></div>`).join('') : `<div class="empty">${!loaded?'載入中…':G.length?'沒有符合的賓客':'還沒有人，從上面開始登記吧'}</div>`;
 }
 
+let park = false;
+function setPark(v){ park=v; document.querySelectorAll('#park button').forEach(b=>b.setAttribute('aria-pressed', (b.dataset.v==='1')===v)); }
+$('park').addEventListener('click', e=>{ const b=e.target.closest('button'); if(b) setPark(b.dataset.v==='1'); });
 function setStatus(v){ status=v; document.querySelectorAll('#status button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.v===v)); }
-function resetForm(){ $('f').reset(); $('num').value=1; ['kid','veg','cn','wn'].forEach(k=>$(k).value=0); setStatus('會來'); editing=null; $('formTitle').textContent='新增賓客'; $('submitBtn').textContent='登記'; $('cancelEdit').hidden=true; }
+function resetForm(){ $('f').reset(); $('num').value=1; ['kid','veg','seat','cn','wn'].forEach(k=>$(k).value=0); setStatus('會來'); setPark(false); editing=null; $('formTitle').textContent='新增賓客'; $('submitBtn').textContent='登記'; $('cancelEdit').hidden=true; }
 
 $('status').addEventListener('click', e=>{ const b=e.target.closest('button'); if(b) setStatus(b.dataset.v); });
 document.querySelectorAll('[data-s]').forEach(b=>b.addEventListener('click',()=>{ const i=$(b.dataset.s); i.value=Math.max(0,num(i.value)+(+b.dataset.d)); }));
@@ -231,7 +241,7 @@ document.querySelectorAll('[data-s]').forEach(b=>b.addEventListener('click',()=>
 $('f').addEventListener('submit', e=>{
   e.preventDefault();
   const name = $('name').value.trim(); if(!name){ $('name').focus(); return; }
-  const g = {id:editing, name, cat:$('cat').value, status, num:num($('num').value), kid:num($('kid').value), veg:num($('veg').value), gift:num($('gift').value), cn:num($('cn').value), wn:num($('wn').value), memo:$('memo').value.trim()};
+  const g = {id:editing, name, cat:$('cat').value, status, num:num($('num').value), kid:num($('kid').value), veg:num($('veg').value), seat:num($('seat').value), park:park, cn:num($('cn').value), wn:num($('wn').value), memo:$('memo').value.trim()};
   const was = editing;
   call('saveGuest', g, ()=>{ toast((was?'已修改 ':'已登記 ')+name); resetForm(); });
 });
@@ -243,7 +253,7 @@ $('list').addEventListener('click', e=>{
   if (b.dataset.e){
     const g=S.guests.find(x=>x.id===b.dataset.e); if(!g) return; editing=g.id;
     $('name').value=g.name; if(!S.cats.includes(g.cat)) $('cat').insertAdjacentHTML('beforeend',`<option>${esc(g.cat)}</option>`); $('cat').value=g.cat;
-    $('num').value=num(g.num); $('kid').value=num(g.kid); $('veg').value=num(g.veg); $('gift').value=g.gift||''; $('cn').value=num(g.cn); $('wn').value=num(g.wn); $('memo').value=g.memo||''; setStatus(g.status);
+    $('num').value=num(g.num); $('kid').value=num(g.kid); $('veg').value=num(g.veg); $('seat').value=num(g.seat); setPark(!!g.park); $('cn').value=num(g.cn); $('wn').value=num(g.wn); $('memo').value=g.memo||''; setStatus(g.status);
     $('formTitle').textContent='修改：'+g.name; $('submitBtn').textContent='儲存修改'; $('cancelEdit').hidden=false;
     $('formTitle').scrollIntoView({behavior:'smooth'});
   } else if (b.dataset.d){

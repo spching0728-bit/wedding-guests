@@ -3,7 +3,7 @@
 const SSID = '1aui84f-iaSvbbWc-sPR69HlRWLhvScvm-96YUxvMG_4';
 const SHEET = '賓客名單';
 const STAT = '統計';
-const HEAD = ['ID', '登記時間', '姓名', '關係', '出席', '人數', '小孩', '素食', '禮金', '中式喜餅', '西式喜餅', '備註'];
+const HEAD = ['ID', '登記時間', '姓名', '關係', '出席', '人數', '小孩', '素食', '停車位', '中式喜餅', '西式喜餅', '備註', '兒童座椅'];
 const DEFAULT_CATS = ['男方親戚', '女方親戚', '爸爸的朋友', '媽媽的朋友', '新郎朋友', '新娘朋友', '新郎同事', '新娘同事', '爸媽同事', '同學', '鄰居', '長輩', '其他'];
 const STATUS = ['會來', '不確定', '不來'];
 const LOG = '刪除與修改紀錄';      // 刪除或修改前的資料都會先存到這個分頁
@@ -48,6 +48,7 @@ function sheet_() {
   let s = ss.getSheetByName(SHEET);
   if (!s) s = ss.insertSheet(SHEET);
   if (s.getLastRow() === 0) s.appendRow(HEAD);
+  migrate_(s);
   return s;
 }
 
@@ -75,7 +76,7 @@ function getData() {
   }
   const guests = rows.filter(r => r[0] !== '' && r[2] !== '').map(r => ({
     id: String(r[0]), name: String(r[2]), cat: String(r[3]), status: String(r[4]),
-    num: n_(r[5]), kid: n_(r[6]), veg: n_(r[7]), gift: n_(r[8]), cn: n_(r[9]), wn: n_(r[10]), memo: String(r[11])
+    num: n_(r[5]), kid: n_(r[6]), veg: n_(r[7]), park: r[8] === '需要', cn: n_(r[9]), wn: n_(r[10]), memo: String(r[11]), seat: n_(r[12])
   }));
   return { perTable: perTable, cats: cats, guests: guests };
 }
@@ -94,7 +95,7 @@ function saveGuest(g) {
     const num = n_(g.num);
     const values = [
       t_(g.name), t_(g.cat), STATUS.indexOf(g.status) >= 0 ? g.status : '會來',
-      num, Math.min(n_(g.kid), num), Math.min(n_(g.veg), num), n_(g.gift), n_(g.cn), n_(g.wn), t_(g.memo)
+      num, Math.min(n_(g.kid), num), Math.min(n_(g.veg), num), g.park ? '需要' : '', n_(g.cn), n_(g.wn), t_(g.memo), Math.min(n_(g.seat), num)
     ];
     if (!values[0]) throw new Error('請填寫姓名');
     const row = rowOf_(s, g.id);
@@ -160,7 +161,7 @@ function restoreGuest(id) {
       const rows = L.getRange(2, 1, last - 1, HEAD.length + 2).getValues();
       for (let i = rows.length - 1; i >= 0; i--) {
         if (rows[i][1] === '刪除' && String(rows[i][2]) === String(id)) {
-          const v = rows[i].slice(2).map((x, k) => (k === 2 || k === 3 || k === 11) ? t_(x) : x);
+          const v = rows[i].slice(2).map((x, k) => (k === 2 || k === 3 || k === 11) ? t_(x) : k === 8 ? (x === '需要' ? '需要' : '') : x);
           s.appendRow(v);
           L.getRange(i + 2, 2).setValue('刪除（已復原）');
           break;
@@ -198,4 +199,39 @@ function backupNow() {
   while (fi.hasNext()) files.push(fi.next());
   files.sort((a, b) => b.getDateCreated() - a.getDateCreated());
   files.slice(KEEP_BACKUPS).forEach(f => f.setTrashed(true));
+}
+
+// ===== 欄位更新：禮金 → 停車位，新增兒童座椅（只會執行一次）=====
+function migrate_(s) {
+  if (s.getRange(1, 9).getValue() === '停車位' && s.getRange(1, 13).getValue() === '兒童座椅') return;
+  {
+    s.getRange(1, 1, 1, HEAD.length).setValues([HEAD]);
+    s.getRange(1, 13).setFontWeight('bold').setFontColor('#ffffff').setBackground('#5b3f32');
+    const last = s.getLastRow();
+    if (last > 1) {
+      const col = s.getRange(2, 9, last - 1, 1);
+      col.setValues(col.getValues().map(r => [r[0] === '需要' ? '需要' : '']));
+      col.setNumberFormat('@');
+    }
+    const st = ss_().getSheetByName(STAT);
+    if (st) {
+      const G = "'" + SHEET + "'!";
+      st.getRange('A10:B10').setValues([['需要停車位（組，不含不來）', '=COUNTIFS(' + G + 'I:I,"需要",' + G + 'E:E,"<>不來")']]);
+      st.getRange('B10').setNumberFormat('0');
+      st.getRange('A14:B14').setValues([['兒童座椅（張，會來）', '=SUMIFS(' + G + 'M:M,' + G + 'E:E,"會來")']]);
+      st.getRange('A14').setBackground('#f1dfdb');
+      st.getRange('F17:G17').setValues([['停車位（組）', '兒童座椅']]).setFontWeight('bold').setFontColor('#ffffff').setBackground('#5b3f32');
+      const f = [];
+      for (let r = 18; r <= 60; r++) {
+        f.push([
+          '=IF(A' + r + '="","",COUNTIFS(' + G + 'I:I,"需要",' + G + 'D:D,A' + r + ',' + G + 'E:E,"<>不來"))',
+          '=IF(A' + r + '="","",SUMIFS(' + G + 'M:M,' + G + 'D:D,A' + r + ',' + G + 'E:E,"會來"))'
+        ]);
+      }
+      st.getRange(18, 6, f.length, 2).setFormulas(f).setNumberFormat('0');
+    }
+    const L = ss_().getSheetByName(LOG);
+    if (L) L.getRange(1, 3, 1, HEAD.length).setValues([HEAD]);
+    SpreadsheetApp.flush();
+  }
 }
