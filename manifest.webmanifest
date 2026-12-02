@@ -1,0 +1,13 @@
+{
+  "name": "婚禮賓客登記 · Jiajun & Peiching",
+  "short_name": "賓客登記",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fbf6f4",
+  "theme_color": "#5b3f32",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
