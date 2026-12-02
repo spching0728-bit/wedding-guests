@@ -6,6 +6,9 @@ const STAT = '統計';
 const HEAD = ['ID', '登記時間', '姓名', '關係', '出席', '人數', '小孩', '素食', '禮金', '中式喜餅', '西式喜餅', '備註'];
 const DEFAULT_CATS = ['男方親戚', '女方親戚', '爸爸的朋友', '媽媽的朋友', '新郎朋友', '新娘朋友', '新郎同事', '新娘同事', '爸媽同事', '同學', '鄰居', '長輩', '其他'];
 const STATUS = ['會來', '不確定', '不來'];
+const LOG = '刪除與修改紀錄';      // 刪除或修改前的資料都會先存到這個分頁
+const BACKUP_FOLDER = '婚禮名單備份'; // 每日備份放在試算表同一個資料夾下的這個子資料夾
+const KEEP_BACKUPS = 30;           // 保留最近 30 份備份
 
 // 密碼：媽媽第一次打開 APP 時要輸入這組密碼（請自行修改）
 const PIN = 'CHANGE_ME';
@@ -27,6 +30,7 @@ function handle_(p) {
     let data;
     if (p.action === 'save') data = saveGuest(p.guest || {});
     else if (p.action === 'delete') data = deleteGuest(p.id);
+    else if (p.action === 'restore') data = restoreGuest(p.id);
     else data = getData();
     out = { ok: true, data: data };
   } catch (err) {
@@ -95,6 +99,7 @@ function saveGuest(g) {
     if (!values[0]) throw new Error('請填寫姓名');
     const row = rowOf_(s, g.id);
     if (row > 1) {
+      log_('修改前', s.getRange(row, 1, 1, HEAD.length).getValues()[0]);
       s.getRange(row, 3, 1, values.length).setValues([values]);
     } else {
       s.appendRow([Utilities.getUuid().slice(0, 8), new Date()].concat(values));
@@ -112,10 +117,85 @@ function deleteGuest(id) {
   try {
     const s = sheet_();
     const row = rowOf_(s, id);
-    if (row > 1) s.deleteRow(row);
+    if (row > 1) {
+      log_('刪除', s.getRange(row, 1, 1, HEAD.length).getValues()[0]);
+      s.deleteRow(row);
+    }
     SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
   }
   return getData();
+}
+
+// ===== 防誤刪：刪除／修改紀錄 + 復原 =====
+
+function logSheet_() {
+  const ss = ss_();
+  let s = ss.getSheetByName(LOG);
+  if (!s) {
+    s = ss.insertSheet(LOG);
+    s.appendRow(['紀錄時間', '動作'].concat(HEAD));
+    s.getRange(1, 1, 1, HEAD.length + 2).setFontWeight('bold');
+    s.setFrozenRows(1);
+  }
+  return s;
+}
+
+function log_(action, rowValues) {
+  const v = rowValues.map((x, i) => (i === 2 || i === 3 || i === 11) ? t_(x) : x);
+  logSheet_().appendRow([new Date(), action].concat(v));
+}
+
+// 把最近一次被刪除的這位賓客放回名單
+function restoreGuest(id) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const s = sheet_();
+    if (rowOf_(s, id) > 1) return getData();
+    const L = logSheet_();
+    const last = L.getLastRow();
+    if (last > 1) {
+      const rows = L.getRange(2, 1, last - 1, HEAD.length + 2).getValues();
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (rows[i][1] === '刪除' && String(rows[i][2]) === String(id)) {
+          const v = rows[i].slice(2).map((x, k) => (k === 2 || k === 3 || k === 11) ? t_(x) : x);
+          s.appendRow(v);
+          L.getRange(i + 2, 2).setValue('刪除（已復原）');
+          break;
+        }
+      }
+    }
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  return getData();
+}
+
+// ===== 每日自動備份 =====
+
+// 在 Apps Script 編輯器選這個函式按「執行」一次：會立刻備份一份，並設定每天凌晨 3 點自動備份
+function setupBackup() {
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'backupNow')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('backupNow').timeBased().everyDays(1).atHour(3).inTimezone('Asia/Taipei').create();
+  backupNow();
+}
+
+function backupNow() {
+  const file = DriveApp.getFileById(SSID);
+  const parents = file.getParents();
+  const parent = parents.hasNext() ? parents.next() : DriveApp.getRootFolder();
+  const it = parent.getFoldersByName(BACKUP_FOLDER);
+  const folder = it.hasNext() ? it.next() : parent.createFolder(BACKUP_FOLDER);
+  const stamp = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HHmm');
+  file.makeCopy(file.getName() + ' 備份 ' + stamp, folder);
+  const files = [];
+  const fi = folder.getFiles();
+  while (fi.hasNext()) files.push(fi.next());
+  files.sort((a, b) => b.getDateCreated() - a.getDateCreated());
+  files.slice(KEEP_BACKUPS).forEach(f => f.setTrashed(true));
 }

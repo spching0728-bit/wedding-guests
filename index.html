@@ -147,8 +147,9 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;c
 <div class="dlg on" id="pin" hidden><div><form id="pinForm"><p id="pinMsg">第一次使用，請輸入密碼</p><input id="pinIn" type="password" inputmode="numeric" autocomplete="off" aria-label="密碼"><button class="btn w" type="submit">確定</button></form></div></div>
 <script src="config.js"></script>
 <div class="toast" id="toast" role="status"></div>
+<div class="undo" id="undo" hidden role="status"><span id="undoMsg"></span><button type="button" id="undoBtn">復原</button></div>
 <div class="busy" id="busy" hidden><div>儲存中…</div></div>
-<style>#pin[hidden]{display:none}#pinForm{border:0;padding:0;background:none}.busy{position:fixed;inset:0;background:#0003;display:flex;align-items:center;justify-content:center;z-index:7}.busy>div{background:var(--card);padding:14px 22px;border-radius:14px;font-size:17px}</style>
+<style>#pin[hidden]{display:none}.undo{position:fixed;left:12px;right:12px;bottom:16px;max-width:480px;margin:0 auto;background:var(--ink);color:var(--bg);border-radius:14px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:10px;z-index:9;font-size:16px;box-shadow:0 8px 24px -10px #0008}.undo span{flex:1}.undo button{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--gold);color:#2a1a14;font:inherit;font-weight:700}#pinForm{border:0;padding:0;background:none}.busy{position:fixed;inset:0;background:#0003;display:flex;align-items:center;justify-content:center;z-index:7}.busy>div{background:var(--card);padding:14px 22px;border-radius:14px;font-size:17px}</style>
 
 <script>
 {
@@ -171,8 +172,8 @@ async function call(fn, arg, ok){
   const API = window.API_URL || '';
   if (!API) { $('saveState').textContent='尚未設定後台網址（config.js）'; return; }
   const pin = getPin(); if (!pin) { askPin(); return; }
-  const body = {pin, action: fn==='saveGuest'?'save':fn==='deleteGuest'?'delete':'list'};
-  if (fn==='saveGuest') body.guest = arg; if (fn==='deleteGuest') body.id = arg;
+  const body = {pin, action: fn==='saveGuest'?'save':fn==='deleteGuest'?'delete':fn==='restoreGuest'?'restore':'list'};
+  if (fn==='saveGuest') body.guest = arg; if (fn==='deleteGuest' || fn==='restoreGuest') body.id = arg;
   busy(fn!=='getData');
   try {
     const r = await fetch(API, {method:'POST', body: JSON.stringify(body)});
@@ -251,8 +252,11 @@ $('list').addEventListener('click', e=>{
   }
 });
 $('dlgNo').addEventListener('click', ()=>{ $('dlg').classList.remove('on'); pendingDel=null; });
-$('dlgYes').addEventListener('click', ()=>{ const g=pendingDel; $('dlg').classList.remove('on'); pendingDel=null; if(!g) return; if(editing===g.id) resetForm(); call('deleteGuest', g.id, ()=>toast('已刪除 '+g.name)); });
+$('dlgYes').addEventListener('click', ()=>{ const g=pendingDel; $('dlg').classList.remove('on'); pendingDel=null; if(!g) return; if(editing===g.id) resetForm(); call('deleteGuest', g.id, ()=>showUndo(g)); });
 
+let undoG = null, undoT = null;
+function showUndo(g){ undoG = g; $('undoMsg').textContent = '已刪除「'+g.name+'」'; $('undo').hidden = false; clearTimeout(undoT); undoT = setTimeout(()=>{ $('undo').hidden = true; undoG = null; }, 10000); }
+$('undoBtn').addEventListener('click', ()=>{ const g = undoG; $('undo').hidden = true; clearTimeout(undoT); undoG = null; if (g) call('restoreGuest', g.id, ()=>toast('已復原 '+g.name)); });
 $('q').addEventListener('input', render); $('fs').addEventListener('change', render);
 setInterval(()=>{ if(document.visibilityState==='visible' && loaded && editing===null && $('busy').hidden && $('pin').hidden) call('getData'); }, 30000);
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible' && loaded && editing===null) call('getData'); });
