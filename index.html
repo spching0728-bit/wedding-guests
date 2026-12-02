@@ -141,11 +141,6 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;c
   </div>
   <div id="list"></div>
 
-  <div class="panel" style="margin-top:24px">
-    <p style="margin:0 0 8px">資料都會存到 Google 試算表「婚禮賓客名單」，裡面也有完整統計。</p>
-    <button class="btn ghost w" type="button" id="relogin" style="margin-top:4px">重新輸入密碼</button>
-    <button class="btn ghost w" type="button" id="refresh" style="margin-top:4px">重新整理（看別人新登記的）</button>
-  </div>
 </div>
 
 <div class="dlg" id="dlg" role="dialog" aria-modal="true"><div><p id="dlgMsg"></p><div class="b"><button class="btn ghost" id="dlgNo" type="button">取消</button><button class="btn" id="dlgYes" type="button">刪除</button></div></div></div>
@@ -259,8 +254,7 @@ $('dlgNo').addEventListener('click', ()=>{ $('dlg').classList.remove('on'); pend
 $('dlgYes').addEventListener('click', ()=>{ const g=pendingDel; $('dlg').classList.remove('on'); pendingDel=null; if(!g) return; if(editing===g.id) resetForm(); call('deleteGuest', g.id, ()=>toast('已刪除 '+g.name)); });
 
 $('q').addEventListener('input', render); $('fs').addEventListener('change', render);
-$('relogin').addEventListener('click', ()=>{ setPin(''); askPin(); });
-$('refresh').addEventListener('click', ()=>{ call('getData', null, ()=>toast('已更新')); });
+setInterval(()=>{ if(document.visibilityState==='visible' && loaded && editing===null && $('busy').hidden && $('pin').hidden) call('getData'); }, 30000);
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible' && loaded && editing===null) call('getData'); });
 
 render();
